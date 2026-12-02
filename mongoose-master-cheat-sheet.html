@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Complete Mongoose Master Cheat Sheet</title>
+<style>
+:root{--ink:#111;--muted:#444;--line:#bbb;--paper:#fff}
+*{box-sizing:border-box}body{margin:0;background:#eee;color:var(--ink);font:15px/1.65 Arial,"Noto Sans Bengali",sans-serif}
+.page{max-width:1050px;margin:24px auto;background:var(--paper);padding:42px 52px;box-shadow:0 2px 18px #0001}
+h1{font-size:30px;line-height:1.25;margin:0 0 8px}h2{font-size:21px;border-bottom:2px solid #111;padding-bottom:6px;margin:34px 0 12px}
+h3{font-size:16px;margin:20px 0 6px}p{margin:7px 0}.sub{color:var(--muted);margin-bottom:22px}
+.note{border:1px solid #888;padding:10px 13px;margin:14px 0;background:#fafafa}
+code{font-family:Consolas,monospace;background:#f1f1f1;padding:1px 4px;border-radius:3px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f5f5;border:1px solid #ccc;padding:12px;font:13px/1.55 Consolas,monospace}
+table{width:100%;border-collapse:collapse;margin:10px 0 18px}th,td{border:1px solid #aaa;padding:7px 9px;text-align:left;vertical-align:top}th{background:#eee}
+ul,ol{padding-left:23px}.small{font-size:13px;color:#444}.toc{columns:2}.tag{border:1px solid #555;padding:2px 6px;font-size:12px}
+@media print{body{background:#fff}.page{margin:0;max-width:none;padding:18mm;box-shadow:none}h2{break-after:avoid}pre,table{break-inside:avoid}a{color:#111;text-decoration:none}}
+</style>
+</head>
+<body><main class="page">
+<h1>Complete Mongoose Master Cheat Sheet</h1>
+<p class="sub">বাংলা ব্যাখ্যা • JavaScript • Node.js • Express • MongoDB • Printable Black &amp; White Reference</p>
+<div class="note"><b>কীভাবে ব্যবহার করবেন:</b> কোড করার সময় প্রয়োজনীয় section খুঁজুন। আগে method-এর কাজ বুঝুন, তারপর example কপি করে নিজের Model/field অনুযায়ী বদলান। Mongoose হলো MongoDB-এর জন্য ODM; MongoDB query/update operator-গুলো Mongoose-এর মাধ্যমেও ব্যবহার হয়। এই শিটে বর্তমান Mongoose 9 documentation-কে ভিত্তি করা হয়েছে। আপনার project-এর installed version অনুযায়ী কিছু option-এর নাম/আচরণ আলাদা হতে পারে।</div>
+<h2>সূচিপত্র</h2>
+<ol class="toc">
+<li>Setup ও Model তৈরি</li><li>Schema Types ও Field Options</li><li>CRUD Method Master List</li><li>Find / Read Query</li><li>Query Helpers: select, sort, limit</li><li>Filter Operators ($gt ইত্যাদি)</li><li>Update Operators ($set, $inc)</li><li>Array Operators ($push, $pull)</li><li>Update Options</li><li>Delete Methods</li><li>Validation</li><li>Indexes ও TTL Expiry</li><li>Relationships ও populate</li><li>Middleware / Hooks</li><li>Virtuals, Getters, Setters</li><li>Aggregation</li><li>Transactions</li><li>Performance ও Debugging</li><li>Common Patterns</li><li>ভুলে গেলে দ্রুত সিদ্ধান্ত</li></ol>
+
+<h2>1. Setup ও Model তৈরি</h2>
+<pre>const mongoose = require("mongoose");
+
+// Connect once when the server starts
+await mongoose.connect(process.env.MONGODB_URI);
+
+const { Schema, model } = mongoose;
+
+const userSchema = new Schema({
+  name: { type: String, required: true, trim: true },
+  email: { type: String, required: true, lowercase: true, unique: true },
+  age: { type: Number, min: 0 },
+  isActive: { type: Boolean, default: true }
+}, {
+  timestamps: true, // createdAt + updatedAt
+  versionKey: false // hide __v (optional)
+});
+
+const User = model("User", userSchema);
+module.exports = User;</pre>
+<p><b>Schema</b> = document-এর structure/rules। <b>Model</b> = collection-এর সঙ্গে কাজ করার API। <code>new User(data)</code> document instance তৈরি করে; <code>await doc.save()</code> database-এ save করে।</p>
+
+<h2>2. Schema Types ও Field Options</h2>
+<table><tr><th>Type / Option</th><th>কাজ / উদাহরণ</th></tr>
+<tr><td><code>String</code>, <code>Number</code>, <code>Boolean</code></td><td>সাধারণ text, number, true/false</td></tr>
+<tr><td><code>Date</code></td><td>তারিখ/সময়; যেমন <code>expiresAt: Date</code></td></tr>
+<tr><td><code>ObjectId</code></td><td>অন্য document-এর reference: <code>type: Schema.Types.ObjectId, ref: "User"</code></td></tr>
+<tr><td><code>Array</code></td><td><code>tags: [String]</code>, <code>members: [{ type: ObjectId, ref: "User" }]</code></td></tr>
+<tr><td><code>Map</code></td><td>Dynamic key/value: <code>settings: { type: Map, of: String }</code></td></tr>
+<tr><td><code>Mixed</code></td><td>যেকোনো shape: <code>mongoose.Schema.Types.Mixed</code>; পরিবর্তনের পর <code>markModified()</code> লাগতে পারে</td></tr>
+<tr><td><code>required</code></td><td>Field আবশ্যক</td></tr><tr><td><code>default</code></td><td>Value না দিলে default; শুধু <code>undefined</code> হলে প্রয়োগ হয়, <code>null</code> হলে নয়</td></tr>
+<tr><td><code>enum</code></td><td>Allowed values: <code>enum: ["user","admin"]</code></td></tr>
+<tr><td><code>min</code>/<code>max</code></td><td>Number-এর সীমা</td></tr><tr><td><code>minlength</code>/<code>maxlength</code></td><td>String length সীমা</td></tr>
+<tr><td><code>match</code></td><td>Regex validation</td></tr><tr><td><code>trim</code>, <code>lowercase</code>, <code>uppercase</code></td><td>String normalize</td></tr>
+<tr><td><code>select: false</code></td><td>Default query result-এ field লুকায়</td></tr><tr><td><code>immutable: true</code></td><td>সাধারণ update-এ field পরিবর্তন আটকায়</td></tr>
+<tr><td><code>unique: true</code></td><td>Unique index তৈরি করার নির্দেশ; এটি validator নয়। Duplicate হলে MongoDB duplicate-key error দেয়</td></tr>
+<tr><td><code>index: true</code></td><td>Single-field index</td></tr></table>
+<pre>const productSchema = new Schema({
+  title: { type: String, required: true, trim: true },
+  price: { type: Number, min: 0, required: true },
+  status: { type: String, enum: ["draft", "published"], default: "draft" },
+  owner: { type: Schema.Types.ObjectId, ref: "User", required: true },
+  tags: { type: [String], default: [] },
+  metadata: { type: Map, of: String }
+});</pre>
+
+<h2>3. CRUD Method Master List</h2>
+<table><tr><th>Method</th><th>কাজ</th><th>মনে রাখুন</th></tr>
+<tr><td><code>Model.create(data)</code></td><td>এক/একাধিক document তৈরি ও save</td><td><code>await User.create({...})</code></td></tr>
+<tr><td><code>new Model(data)</code></td><td>শুধু instance তৈরি</td><td>এখনও DB-তে save হয়নি</td></tr>
+<tr><td><code>doc.save()</code></td><td>নতুন/পরিবর্তিত document save</td><td>Document middleware চলে</td></tr>
+<tr><td><code>Model.insertMany(data)</code></td><td>একসঙ্গে অনেক insert</td><td>Bulk insert; save middleware সাধারণত চলে না</td></tr>
+<tr><td><code>Model.find(filter)</code></td><td>সব matching documents</td><td>Array ফেরত দেয়</td></tr>
+<tr><td><code>Model.findOne(filter)</code></td><td>প্রথম matching document</td><td>একটি document বা null</td></tr>
+<tr><td><code>Model.findById(id)</code></td><td>_id দিয়ে খোঁজা</td><td><code>findOne({_id:id})</code>-এর shortcut</td></tr>
+<tr><td><code>Model.countDocuments(filter)</code></td><td>matching count</td><td>Filter অনুযায়ী count</td></tr>
+<tr><td><code>Model.estimatedDocumentCount()</code></td><td>collection-এর আনুমানিক count</td><td>Filter নেয় না</td></tr>
+<tr><td><code>Model.exists(filter)</code></td><td>মিল আছে কি না</td><td>ছোট existence check</td></tr>
+<tr><td><code>Model.updateOne()</code></td><td>প্রথম matching document update</td><td>Document নয়, write result</td></tr>
+<tr><td><code>Model.updateMany()</code></td><td>সব matching documents update</td><td>Write result</td></tr>
+<tr><td><code>Model.findOneAndUpdate()</code></td><td>একটি খুঁজে update; document ফেরত</td><td>returnDocument option দেখুন</td></tr>
+<tr><td><code>Model.findByIdAndUpdate()</code></td><td>_id দিয়ে update</td><td>findOneAndUpdate-এর shortcut</td></tr>
+<tr><td><code>Model.replaceOne()</code></td><td>পুরো document replacement</td><td>যে field দেননি সেগুলো হারাতে পারে</td></tr>
+<tr><td><code>Model.deleteOne()</code></td><td>প্রথম matching document delete</td><td>Write result</td></tr>
+<tr><td><code>Model.deleteMany()</code></td><td>সব matching documents delete</td><td>Write result</td></tr>
+<tr><td><code>Model.findOneAndDelete()</code></td><td>একটি delete করে document ফেরত</td><td>একটি document বা null</td></tr>
+<tr><td><code>Model.findByIdAndDelete()</code></td><td>_id দিয়ে delete করে document ফেরত</td><td>_id shortcut</td></tr></table>
+<div class="note"><b>গুরুত্বপূর্ণ:</b> Mongoose Model API-তে <code>findById()</code>, <code>findByIdAndUpdate()</code>, <code>findByIdAndDelete()</code> আছে; সাধারণ <code>deleteById()</code> বা <code>findByIdAndDeleteOne()</code> নামে built-in Model method নেই।</div>
+
+<h2>4. Find / Read Query</h2>
+<pre>// All matching
+const users = await User.find({ isActive: true });
+
+// One matching
+const user = await User.findOne({ email: "a@example.com" });
+
+// By MongoDB _id
+const userById = await User.findById(userId);
+
+// Nested field
+const posts = await Post.find({ "author.name": "Siam" });
+
+// Multiple conditions (implicit AND)
+const result = await User.find({ isActive: true, age: { $gte: 18 } });</pre>
+<p><code>find()</code> → array (খালি array-ও হতে পারে)। <code>findOne()</code>/<code>findById()</code> → document অথবা <code>null</code>।</p>
+
+<h2>5. Query Helpers: select, sort, limit</h2>
+<pre>await User.find().select("name email");     // include fields
+await User.find().select("-password");      // exclude field
+await User.find().sort({ createdAt: -1 });  // newest first
+await User.find().sort({ name: 1 });        // A to Z
+await User.find().limit(10);                // max 10 docs
+await User.find().skip(20);                 // skip first 20
+await User.find().limit(10).skip(20);       // pagination
+await User.find().select("name").lean();    // plain JS objects
+await User.find().where("age").gte(18);     // query helper
+await User.find().distinct("role");         // unique values</pre>
+<table><tr><th>Syntax</th><th>অর্থ</th></tr><tr><td><code>sort({field: 1})</code></td><td>Ascending</td></tr><tr><td><code>sort({field: -1})</code></td><td>Descending</td></tr><tr><td><code>select("a b")</code></td><td>শুধু a ও b</td></tr><tr><td><code>select("-password")</code></td><td>password বাদ</td></tr><tr><td><code>lean()</code></td><td>Lightweight plain object; document methods/change tracking নেই</td></tr><tr><td><code>populate("author")</code></td><td>Reference document আনুন</td></tr><tr><td><code>exec()</code></td><td>Query execute করে Promise দেয়; await-ও করা যায়</td></tr></table>
+
+<h2>6. Filter Operators — $gt, $in, $or ইত্যাদি</h2>
+<p>এগুলো filter/query-তে ব্যবহার হয়: <code>Model.find({ field: { operator: value } })</code></p>
+<table><tr><th>Operator</th><th>মানে</th><th>উদাহরণ</th></tr>
+<tr><td><code>$eq</code></td><td>সমান</td><td><code>{age: {$eq: 20}}</code></td></tr>
+<tr><td><code>$ne</code></td><td>সমান নয়</td><td><code>{status: {$ne: "blocked"}}</code></td></tr>
+<tr><td><code>$gt</code></td><td>বড় than</td><td><code>{age: {$gt: 18}}</code></td></tr>
+<tr><td><code>$gte</code></td><td>বড় বা সমান</td><td><code>{price: {$gte: 100}}</code></td></tr>
+<tr><td><code>$lt</code></td><td>ছোট than</td><td><code>{age: {$lt: 60}}</code></td></tr>
+<tr><td><code>$lte</code></td><td>ছোট বা সমান</td><td><code>{stock: {$lte: 5}}</code></td></tr>
+<tr><td><code>$in</code></td><td>তালিকার যেকোনো একটি</td><td><code>{role: {$in: ["admin","manager"]}}</code></td></tr>
+<tr><td><code>$nin</code></td><td>তালিকার কোনোটিই নয়</td><td><code>{role: {$nin: ["blocked","guest"]}}</code></td></tr>
+<tr><td><code>$and</code></td><td>সব condition সত্য</td><td><code>{$and: [{age:{$gt:18}}, {active:true}]}</code></td></tr>
+<tr><td><code>$or</code></td><td>যেকোনো একটি সত্য</td><td><code>{$or: [{email}, {username}]}</code></td></tr>
+<tr><td><code>$nor</code></td><td>কোনোটিই সত্য নয়</td><td><code>{$nor: [{a:1},{b:2}]}</code></td></tr>
+<tr><td><code>$not</code></td><td>condition উল্টে দেয়</td><td><code>{age: {$not: {$gt: 18}}}</code></td></tr>
+<tr><td><code>$exists</code></td><td>field আছে কি না</td><td><code>{avatar: {$exists: true}}</code></td></tr>
+<tr><td><code>$type</code></td><td>BSON type পরীক্ষা</td><td><code>{age: {$type: "number"}}</code></td></tr>
+<tr><td><code>$regex</code></td><td>Pattern match</td><td><code>{name: {$regex: "^al", $options:"i"}}</code></td></tr>
+<tr><td><code>$all</code></td><td>Array-তে সব value আছে</td><td><code>{tags: {$all:["js","node"]}}</code></td></tr>
+<tr><td><code>$size</code></td><td>Array-এর নির্দিষ্ট length</td><td><code>{tags: {$size: 3}}</code></td></tr>
+<tr><td><code>$elemMatch</code></td><td>একই array element-এ একাধিক condition</td><td><code>{scores: {$elemMatch: {$gte:80,$lt:90}}}</code></td></tr></table>
+<pre>// Practical search
+const products = await Product.find({
+  price: { $gte: 100, $lte: 500 },
+  category: { $in: ["phone", "tablet"] },
+  stock: { $gt: 0 },
+  isPublished: true
+});</pre>
+
+<h2>7. Update Operators — $set, $inc, $unset</h2>
+<p>Update operator-গুলো update object-এর ভেতরে থাকে।</p>
+<table><tr><th>Operator</th><th>কাজ</th><th>উদাহরণ</th></tr>
+<tr><td><code>$set</code></td><td>Field set/replace value</td><td><code>{$set:{name:"Siam"}}</code></td></tr>
+<tr><td><code>$unset</code></td><td>Field remove</td><td><code>{$unset:{avatar: ""}}</code></td></tr>
+<tr><td><code>$inc</code></td><td>সংখ্যা বাড়ায়/কমায়</td><td><code>{$inc:{views:1, stock:-1}}</code></td></tr>
+<tr><td><code>$mul</code></td><td>সংখ্যাকে গুণ করে</td><td><code>{$mul:{price:1.1}}</code></td></tr>
+<tr><td><code>$min</code></td><td>নতুন value ছোট হলে সেট করে</td><td><code>{$min:{lowScore:50}}</code></td></tr>
+<tr><td><code>$max</code></td><td>নতুন value বড় হলে সেট করে</td><td><code>{$max:{highScore:95}}</code></td></tr>
+<tr><td><code>$rename</code></td><td>Field-এর নাম বদলায়</td><td><code>{$rename:{oldName:"newName"}}</code></td></tr>
+<tr><td><code>$currentDate</code></td><td>বর্তমান Date/Timestamp বসায়</td><td><code>{$currentDate:{lastSeen:true}}</code></td></tr>
+<tr><td><code>$setOnInsert</code></td><td>শুধু upsert-এ নতুন document insert হলে set</td><td><code>{$setOnInsert:{createdBy:userId}}</code></td></tr></table>
+<pre>await User.updateOne(
+  { _id: userId },
+  {
+    $set: { name: "Al Siam", isActive: true },
+    $inc: { loginCount: 1 },
+    $unset: { temporaryCode: "" }
+  }
+);</pre>
+<p><b>মনে রাখুন:</b> Mongoose-এ update-এর top-level সাধারণ field-গুলো সাধারণত <code>$set</code> হিসেবে ধরা হয়। তবু পরিষ্কার ও নিরাপদ বোঝার জন্য explicit <code>$set</code> ব্যবহার করুন।</p>
+
+<h2>8. Array Operators — $push, $pull, $addToSet</h2>
+<table><tr><th>Operator</th><th>কাজ</th><th>উদাহরণ</th></tr>
+<tr><td><code>$push</code></td><td>Array-তে item যোগ; duplicate আটকায় না</td><td><code>{$push:{tags:"node"}}</code></td></tr>
+<tr><td><code>$each</code></td><td>একসঙ্গে একাধিক item push</td><td><code>{$push:{tags:{$each:["js","db"]}}}</code></td></tr>
+<tr><td><code>$position</code></td><td>Array-এর নির্দিষ্ট index-এ insert</td><td><code>{$push:{tags:{$each:["top"],$position:0}}}</code></td></tr>
+<tr><td><code>$sort</code></td><td>Push-এর পর array sort</td><td><code>{$push:{scores:{$each:[5],$sort:1}}}</code></td></tr>
+<tr><td><code>$slice</code></td><td>Push-এর পর array size সীমিত</td><td><code>{$push:{logs:{$each:[x],$slice:-10}}}</code></td></tr>
+<tr><td><code>$addToSet</code></td><td>আগে না থাকলে item যোগ</td><td><code>{$addToSet:{tags:"node"}}</code></td></tr>
+<tr><td><code>$pull</code></td><td>Condition মেলা item remove</td><td><code>{$pull:{tags:"old"}}</code></td></tr>
+<tr><td><code>$pullAll</code></td><td>দেওয়া সব exact value remove</td><td><code>{$pullAll:{tags:["a","b"]}}</code></td></tr>
+<tr><td><code>$pop</code></td><td>এক প্রান্ত থেকে item remove; -1 first, 1 last</td><td><code>{$pop:{tags:1}}</code></td></tr>
+<tr><td><code>$</code></td><td>Query-তে match করা প্রথম array element update</td><td><code>{"items.$.qty":2}</code></td></tr>
+<tr><td><code>$[]</code></td><td>সব array element</td><td><code>{"items.$[].active":true}</code></td></tr>
+<tr><td><code>$[identifier]</code></td><td>শর্ত মেলা element; arrayFilters লাগে</td><td><code>{"items.$[item].qty":0}</code></td></tr></table>
+<pre>// Add one
+await User.updateOne({ _id: userId }, { $push: { skills: "Node.js" } });
+
+// Add many
+await User.updateOne({ _id: userId }, {
+  $push: { skills: { $each: ["MongoDB", "Express"] } }
+});
+
+// Add only if absent
+await User.updateOne({ _id: userId }, {
+  $addToSet: { skills: "React" }
+});
+
+// Remove matching item
+await User.updateOne({ _id: userId }, {
+  $pull: { skills: "Old skill" }
+});
+
+// Update one matching embedded array item
+await Order.updateOne(
+  { _id: orderId, "items._id": itemId },
+  { $set: { "items.$.quantity": 3 } }
+);</pre>
+<div class="note"><b>$push বনাম $addToSet:</b> duplicate থাকা সমস্যা না হলে <code>$push</code>; একই value বারবার ঢোকা আটকাতে <code>$addToSet</code>। Object-এর ক্ষেত্রে equality পুরো object/value-এর ওপর নির্ভর করে।</div>
+
+<h2>9. Update Methods ও Options</h2>
+<pre>// Update one match
+await User.updateOne({ email }, { $set: { isActive: false } });
+
+// Update all matches
+await User.updateMany({ role: "guest" }, { $set: { role: "user" } });
+
+// Find + update + return updated document
+const updated = await User.findOneAndUpdate(
+  { email },
+  { $set: { name: "New name" } },
+  { returnDocument: "after", runValidators: true }
+);
+
+// Create if not found (upsert)
+await User.findOneAndUpdate(
+  { email },
+  { $set: { name: "Siam" }, $setOnInsert: { role: "user" } },
+  { upsert: true, returnDocument: "after", runValidators: true }
+);</pre>
+<table><tr><th>Option</th><th>কাজ</th></tr>
+<tr><td><code>returnDocument: "after"</code></td><td>Update-এর পরের document ফেরত দেয়</td></tr>
+<tr><td><code>returnDocument: "before"</code></td><td>আগের document ফেরত দেয়; default</td></tr>
+<tr><td><code>upsert: true</code></td><td>Match না পেলে নতুন document তৈরি</td></tr>
+<tr><td><code>runValidators: true</code></td><td>Update validators চালায়; সব operator validate করে না</td></tr>
+<tr><td><code>setDefaultsOnInsert: true</code></td><td>Upsert insert হলে schema defaults প্রয়োগ</td></tr>
+<tr><td><code>new: true</code></td><td>পুরনো code-এ দেখা যায়; আধুনিক পছন্দ <code>returnDocument:"after"</code></td></tr>
+<tr><td><code>lean: true</code></td><td>যেখানে supported, plain object result</td></tr>
+<tr><td><code>timestamps: false</code></td><td>সেই operation-এ automatic timestamps বন্ধ</td></tr></table>
+<div class="note">Update validators সব operator-এর জন্য কাজ করে না। যেমন <code>$inc</code>-এর ওপর schema min/max validator নির্ভর করে নিরাপত্তা ধরে নেবেন না। প্রয়োজন হলে application-level validation বা document load → modify → save পদ্ধতি ব্যবহার করুন।</div>
+
+<h2>10. Delete Methods</h2>
+<pre>await User.deleteOne({ email });             // delete first match
+await User.deleteMany({ isActive: false });  // delete all matches
+
+const deleted = await User.findOneAndDelete({ email });
+const deletedById = await User.findByIdAndDelete(userId);
+
+// Document instance
+const user = await User.findById(userId);
+if (user) await user.deleteOne();</pre>
+<p><code>deleteOne()</code>/<code>deleteMany()</code> সাধারণত deleted document ফেরত দেয় না; result-এ <code>deletedCount</code> দেখুন। Document দরকার হলে <code>findOneAndDelete()</code>/<code>findByIdAndDelete()</code>।</p>
+
+<h2>11. Validation</h2>
+<pre>const schema = new Schema({
+  email: {
+    type: String,
+    required: [true, "Email is required"],
+    lowercase: true,
+    match: [/^.+@.+\..+$/, "Invalid email"]
+  },
+  age: { type: Number, min: 18, max: 100 },
+  role: { type: String, enum: ["user", "admin"] }
+});
+
+const doc = new User(data);
+await doc.validate(); // manually validate
+await doc.save();     // validation runs before save</pre>
+<ul><li>Built-in: <code>required</code>, <code>min</code>, <code>max</code>, <code>enum</code>, <code>match</code>, <code>minlength</code>, <code>maxlength</code>।</li><li>Custom validator: <code>validate: { validator: fn, message: "..." }</code>।</li><li><code>validateSync()</code> synchronous validation।</li><li><code>unique: true</code> validation নয়; database index-এর duplicate-key error আলাদাভাবে handle করুন।</li><li>Update query-তে <code>runValidators: true</code> দিন, এবং এর সীমাবদ্ধতা মনে রাখুন।</li></ul>
+
+<h2>12. Indexes ও TTL Expiry</h2>
+<p>Index query দ্রুত করতে সাহায্য করে; write/storage cost বাড়ায়। Query pattern দেখে index বানান।</p>
+<pre>// Single field index
+userSchema.index({ email: 1 }, { unique: true });
+
+// Compound index: field order matters
+postSchema.index({ status: 1, createdAt: -1 });
+
+// Text index
+postSchema.index({ title: "text", body: "text" });
+
+// Sparse / partial examples
+userSchema.index({ nickname: 1 }, { sparse: true });
+userSchema.index(
+  { deletedAt: 1 },
+  { partialFilterExpression: { deletedAt: { $exists: true } } }
+);</pre>
+<table><tr><th>Index option</th><th>কাজ</th></tr>
+<tr><td><code>index: true</code></td><td>Field-level index</td></tr><tr><td><code>unique: true</code></td><td>Duplicate value নিষিদ্ধ করে unique index</td></tr>
+<tr><td><code>sparse: true</code></td><td>Field অনুপস্থিত document index-এ বাদ</td></tr><tr><td><code>expireAfterSeconds</code></td><td>TTL index-এর expiry delay seconds-এ</td></tr>
+<tr><td><code>expires</code></td><td>Mongoose schema index option-এর sugar; duration string/number-কে seconds-এ রূপান্তর করে</td></tr>
+<tr><td><code>partialFilterExpression</code></td><td>শুধু filter match করা document index করে</td></tr><tr><td><code>background</code></td><td>পুরনো MongoDB index option; আধুনিক server-এ সাধারণত দরকার নেই</td></tr>
+<tr><td><code>collation</code></td><td>Language-aware string comparison/sort rules</td></tr></table>
+<h3>TTL: expiresAt দিয়ে auto-delete</h3>
+<pre>const sessionSchema = new Schema({
+  user: { type: Schema.Types.ObjectId, ref: "User" },
+  expiresAt: { type: Date, required: true }
+});
+
+// MongoDB expires document after expiresAt time
+sessionSchema.index(
+  { expiresAt: 1 },
+  { expireAfterSeconds: 0 }
+);</pre>
+<p><code>expireAfterSeconds: 0</code> মানে indexed Date field-এর সময় পার হলেই document TTL cleanup-এর জন্য eligible। এটি ঠিক সেই millisecond-এ delete হয় না; MongoDB background TTL monitor কিছু delay নিয়ে delete করে।</p>
+<pre>// Alternative: expire N seconds after createdAt
+tokenSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: 60 * 60 } // 1 hour
+);</pre>
+<p><code>expires: "1h"</code> Mongoose-এর shorthand হিসেবে schema path index option-এ ব্যবহার করা যায়:</p>
+<pre>createdAt: { type: Date, default: Date.now, index: { expires: "1h" } }</pre>
+<div class="note"><b>TTL মনে রাখুন:</b> TTL index একটি single Date field-এর ওপর হয়; compound TTL index নয়। TTL delete asynchronous। একই collection-এ TTL index তৈরি/পরিবর্তনের আগে existing index পরীক্ষা করুন। Expiry-র জন্য <code>expiresAt</code> field + <code>{ expires: 0 }</code> pattern সহজ ও পরিষ্কার।</div>
+
+<h2>13. Relationships ও populate</h2>
+<pre>const postSchema = new Schema({
+  title: String,
+  author: { type: Schema.Types.ObjectId, ref: "User" }
+});
+
+// Populate reference
+const posts = await Post.find().populate("author");
+
+// Select only some fields
+const posts2 = await Post.find()
+  .populate("author", "name email");
+
+// Populate with match
+const posts3 = await Post.find().populate({
+  path: "author",
+  select: "name",
+  match: { isActive: true }
+});
+
+// Nested populate
+await Post.find().populate({
+  path: "comments",
+  populate: { path: "user", select: "name" }
+});</pre>
+<p><code>populate()</code> relational join-এর মতো reference document এনে দেয়, কিন্তু এটি SQL join নয়। প্রয়োজনের বেশি populate করলে performance খারাপ হতে পারে।</p>
+
+<h2>14. Middleware / Hooks</h2>
+<pre>// Must be defined BEFORE compiling the model
+userSchema.pre("save", async function () {
+  // this = document
+  this.name = this.name?.trim();
+});
+
+userSchema.post("save", function (doc) {
+  console.log("Saved:", doc._id);
+});
+
+userSchema.pre("find", function () {
+  // this = query
+  this.where({ isDeleted: { $ne: true } });
+});
+
+userSchema.pre("findOneAndUpdate", function () {
+  // this = query, not document
+});</pre>
+<table><tr><th>Middleware type</th><th>উদাহরণ</th></tr><tr><td>Document</td><td><code>save</code>, <code>validate</code>, document <code>deleteOne</code></td></tr><tr><td>Query</td><td><code>find</code>, <code>findOne</code>, <code>updateOne</code>, <code>findOneAndUpdate</code>, <code>deleteMany</code></td></tr><tr><td>Model</td><td><code>insertMany</code>, <code>bulkWrite</code> ইত্যাদি</td></tr><tr><td>Aggregate</td><td><code>aggregate</code></td></tr></table>
+<p>Hook সব operation-এ একইভাবে চলে না। বিশেষ করে <code>create()</code> save hooks চালায়; <code>insertMany()</code> save hooks-এর বিকল্প নয়। Hook-এ <code>this</code> document নাকি query—তা operation অনুযায়ী বুঝুন।</p>
+
+<h2>15. Virtuals, Getters, Setters</h2>
+<pre>userSchema.virtual("fullName").get(function () {
+  return `${this.firstName} ${this.lastName}`;
+});
+
+// Include virtual in JSON
+const schema = new Schema({ firstName: String, lastName: String }, {
+  toJSON: { virtuals: true },
+  toObject: { virtuals: true }
+});
+
+// Custom getter / setter
+const personSchema = new Schema({
+  name: {
+    type: String,
+    get: value => value?.toUpperCase(),
+    set: value => value?.trim()
+  }
+});</pre>
+<p>Virtual database-এ stored হয় না; সাধারণ query filter বা field selection-এ ব্যবহার করা যায় না।</p>
+
+<h2>16. Aggregation</h2>
+<pre>const stats = await Order.aggregate([
+  { $match: { status: "paid" } },
+  { $group: {
+      _id: "$user",
+      totalOrders: { $sum: 1 },
+      totalAmount: { $sum: "$total" }
+  }},
+  { $sort: { totalAmount: -1 } },
+  { $limit: 10 }
+]);</pre>
+<table><tr><th>Stage</th><th>কাজ</th></tr><tr><td><code>$match</code></td><td>Filter</td></tr><tr><td><code>$project</code></td><td>Field select/reshape</td></tr><tr><td><code>$group</code></td><td>Group + calculation</td></tr><tr><td><code>$sort</code></td><td>Sort</td></tr><tr><td><code>$limit</code>/<code>$skip</code></td><td>Pagination/limit</td></tr><tr><td><code>$lookup</code></td><td>অন্য collection-এর সঙ্গে join-like lookup</td></tr><tr><td><code>$unwind</code></td><td>Array item আলাদা document</td></tr><tr><td><code>$count</code></td><td>Count output</td></tr><tr><td><code>$addFields</code>/<code>$set</code></td><td>নতুন field যোগ</td></tr><tr><td><code>$facet</code></td><td>এক pipeline-এ একাধিক sub-pipeline</td></tr></table>
+<p>Aggregation result সাধারণত plain JavaScript objects; Mongoose document নয়। প্রয়োজন হলে ObjectId casting নিজে নিশ্চিত করুন।</p>
+
+<h2>17. Transactions</h2>
+<pre>const session = await mongoose.startSession();
+
+try {
+  await session.withTransaction(async () => {
+    await Account.updateOne(
+      { _id: fromId },
+      { $inc: { balance: -100 } },
+      { session }
+    );
+
+    await Account.updateOne(
+      { _id: toId },
+      { $inc: { balance: 100 } },
+      { session }
+    );
+  });
+} finally {
+  await session.endSession();
+}</pre>
+<p>Transaction-এর সব query-তে একই <code>session</code> দিতে হবে। MongoDB deployment-এ transaction support থাকতে হবে (সাধারণত replica set বা sharded cluster)।</p>
+
+<h2>18. Performance ও Debugging</h2>
+<pre>// Plain object for read-heavy endpoints
+const users = await User.find({ isActive: true })
+  .select("name email")
+  .lean();
+
+// Enable Mongoose debug logs (development)
+mongoose.set("debug", true);
+
+// Query explain
+const plan = await User.find({ email }).explain("executionStats");
+
+// Index inspection
+const indexes = await User.collection.indexes();</pre>
+<ul><li>শুধু প্রয়োজনীয় field আনুন: <code>select()</code>।</li><li>Read-only API response-এ <code>lean()</code> বিবেচনা করুন।</li><li>Filter + sort pattern অনুযায়ী index তৈরি করুন।</li><li>অপ্রয়োজনীয় <code>populate()</code> ও unbounded <code>find()</code> এড়িয়ে চলুন।</li><li>Pagination-এ বড় <code>skip()</code>-এর বদলে cursor/range pagination বিবেচনা করুন।</li><li>একই query object একাধিকবার execute করবেন না; প্রয়োজন হলে <code>clone()</code> করুন।</li></ul>
+
+<h2>19. Common Patterns — Copy &amp; Adapt</h2>
+<h3>Check if user exists</h3><pre>const userExists = await User.exists({ email });
+if (!userExists) {
+  // not found
+}</pre>
+<h3>Safe update with validation</h3><pre>const updatedUser = await User.findByIdAndUpdate(
+  userId,
+  { $set: { name, email } },
+  { returnDocument: "after", runValidators: true }
+);</pre>
+<h3>Pagination</h3><pre>const page = Math.max(1, Number(req.query.page) || 1);
+const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 10));
+const skip = (page - 1) * limit;
+
+const [items, total] = await Promise.all([
+  Product.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+  Product.countDocuments(filter)
+]);
+
+const pages = Math.ceil(total / limit);</pre>
+<h3>Soft delete</h3><pre>// Schema: isDeleted: { type: Boolean, default: false }
+// Soft delete instead of physical deletion
+await User.updateOne(
+  { _id: userId },
+  { $set: { isDeleted: true, deletedAt: new Date() } }
+);
+
+// Exclude deleted records
+const users = await User.find({ isDeleted: { $ne: true } });</pre>
+<h3>Check ObjectId validity</h3><pre>if (!mongoose.isValidObjectId(id)) {
+  throw new Error("Invalid ID");
+}</pre>
+
+<h2>20. ভুলে গেলে দ্রুত সিদ্ধান্ত</h2>
+<table><tr><th>আপনার দরকার</th><th>ব্যবহার করুন</th></tr>
+<tr><td>সব matching record</td><td><code>find()</code></td></tr><tr><td>একটি record by condition</td><td><code>findOne()</code></td></tr><tr><td>একটি record by _id</td><td><code>findById()</code></td></tr>
+<tr><td>একটি field update</td><td><code>updateOne()</code> + <code>$set</code></td></tr><tr><td>একাধিক record update</td><td><code>updateMany()</code></td></tr><tr><td>Update করে updated document চাই</td><td><code>findOneAndUpdate()</code> + <code>returnDocument:"after"</code></td></tr>
+<tr><td>সংখ্যা বাড়ানো/কমানো</td><td><code>$inc</code></td></tr><tr><td>Array-তে item যোগ</td><td><code>$push</code></td></tr><tr><td>Duplicate ছাড়া array-তে যোগ</td><td><code>$addToSet</code></td></tr><tr><td>Array থেকে item বাদ</td><td><code>$pull</code></td></tr>
+<tr><td>শর্ত: বেশি/কম</td><td><code>$gt</code>, <code>$gte</code>, <code>$lt</code>, <code>$lte</code></td></tr><tr><td>একাধিক সম্ভাব্য value</td><td><code>$in</code>, <code>$nin</code></td></tr>
+<tr><td>একটি record delete + document চাই</td><td><code>findByIdAndDelete()</code> / <code>findOneAndDelete()</code></td></tr><tr><td>শুধু delete count চাই</td><td><code>deleteOne()</code> / <code>deleteMany()</code></td></tr>
+<tr><td>Reference-এর data আনতে</td><td><code>populate()</code></td></tr><tr><td>Auto expire document</td><td>Date field + TTL index <code>expireAfterSeconds</code></td></tr><tr><td>দ্রুত read-only result</td><td><code>lean()</code></td></tr><tr><td>একাধিক write একসঙ্গে atomic</td><td>Transaction + session</td></tr></table>
+
+<h2>Official Documentation</h2>
+<ul>
+<li><a href="https://mongoosejs.com/docs/queries.html">Mongoose Queries</a></li>
+<li><a href="https://mongoosejs.com/docs/api/model.html">Model API</a></li>
+<li><a href="https://mongoosejs.com/docs/api/query.html">Query API</a></li>
+<li><a href="https://mongoosejs.com/docs/guide.html">Schema Guide &amp; Indexes</a></li>
+<li><a href="https://mongoosejs.com/docs/validation.html">Validation</a></li>
+<li><a href="https://mongoosejs.com/docs/middleware.html">Middleware</a></li>
+<li><a href="https://mongoosejs.com/docs/populate.html">Populate</a></li>
+<li><a href="https://mongoosejs.com/docs/transactions.html">Transactions</a></li>
+<li><a href="https://mongoosejs.com/docs/timestamps.html">Timestamps</a></li>
+</ul>
+<p class="small">Reference note: Mongoose documentation checked on 2 December 2026. MongoDB server behavior (especially TTL, indexes and update operators) is ultimately governed by MongoDB, while Mongoose adds schema casting, validation and model/query APIs. Always verify version-specific behavior in the official docs.</p>
+</main></body></html>
